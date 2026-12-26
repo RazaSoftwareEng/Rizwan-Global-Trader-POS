@@ -201,7 +201,15 @@ export async function listUsers() {
 }
 
 async function adminUsers(body) {
-  const { data, error } = await supabase.functions.invoke('admin-users', { body })
+  // Send the signed-in user's token explicitly (also as x-user-token), so the
+  // function gets it even if the Authorization header doesn't reach it.
+  const { data: auth } = await supabase.auth.getSession()
+  const token = auth.session?.access_token
+  if (!token) throw new Error('Your session has expired. Please sign in again.')
+  const { data, error } = await supabase.functions.invoke('admin-users', {
+    body,
+    headers: { Authorization: `Bearer ${token}`, 'x-user-token': token },
+  })
   if (error) {
     const detail = await error.context?.json?.().catch(() => null)
     throw new Error(detail?.error || error.message)

@@ -55,7 +55,7 @@ export const templateOf = (customer, company) => customer.doc_template || compan
 export const templateName = (id) => TEMPLATES.find((t) => t.id === id)?.name ?? 'Classic'
 
 export default function QuickBuilder({ type, customer, company, products: allProducts, onCreated, onCancel, onProductCreated }) {
-  const { user, isAdmin } = useAuth()
+  const { user } = useAuth()
   const t = DOC_TYPES[type]
   const products = useMemo(() => productsFor(allProducts, customer.id), [allProducts, customer.id])
   const [items, setItems] = useState([]) // { product_id, name, unit, qty, unit_price }
@@ -201,18 +201,16 @@ export default function QuickBuilder({ type, customer, company, products: allPro
                   }}
                 />
               </div>
-              {isAdmin && (
-                <button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}>
-                  <Plus size={16} /> Add product
-                </button>
-              )}
+              <button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}>
+                <Plus size={16} /> Add product
+              </button>
             </div>
             {pickerOpen && (
               <div className="qb-menu">
                 {matches.length === 0 ? (
                   <div className="qb-menu-empty">
                     {products.length ? 'No products match.' : `No products in ${customer.name}'s catalog yet.`}
-                    {isAdmin && ' Use “Add product”.'}
+                    {' Use “Add product”.'}
                   </div>
                 ) : (
                   matches.map((p) => (
@@ -242,7 +240,7 @@ export default function QuickBuilder({ type, customer, company, products: allPro
           {items.length === 0 ? (
             <div className="items-empty">
               <span className="strong">No items yet</span>
-              <span className="text-muted">Search a product above{isAdmin ? ' or use “Add product”' : ''}. Press Enter to add the first match.</span>
+              <span className="text-muted">Search a product above or use “Add product”. Press Enter to add the first match.</span>
             </div>
           ) : (
             <div className="items">

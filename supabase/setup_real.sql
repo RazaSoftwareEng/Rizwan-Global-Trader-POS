@@ -831,6 +831,11 @@ $$;
 revoke execute on function public.create_invoice(uuid, uuid, jsonb, date, numeric, numeric, text, text, date, text, text, text) from public, anon;
 grant  execute on function public.create_invoice(uuid, uuid, jsonb, date, numeric, numeric, text, text, date, text, text, text) to authenticated;
 
+-- ---------- Cashiers may add (not edit/delete) products ----------
+drop policy if exists "active users add products" on public.products;
+create policy "active users add products" on public.products
+  for insert to authenticated with check (public.is_active_user());
+
 -- ---------- Table access for signed-in users ----------
 -- Newer Supabase projects don't auto-grant tables created in SQL to the API roles.
 -- RLS policies above still decide which rows each user can see and change.
@@ -839,6 +844,15 @@ grant select, insert, update, delete on all tables in schema public to authentic
 grant usage, select on all sequences in schema public to authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
 alter default privileges in schema public grant usage, select on sequences to authenticated;
+
+-- The admin-users Edge Function uses service_role (server only, never in the browser)
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+alter default privileges in schema public grant execute on functions to service_role;
 
 notify pgrst, 'reload schema';
 

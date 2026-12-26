@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { ROLE_LABELS, initials } from '../lib/format'
+import WelcomeGate from './WelcomeGate'
 
 const NAV = [
   { section: 'Overview', links: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
@@ -29,7 +30,7 @@ const NAV = [
     section: 'Manage',
     links: [
       { to: '/customers', label: 'Customers', icon: Users },
-      { to: '/catalog', label: 'Catalog', icon: Package, adminOnly: true },
+      { to: '/catalog', label: 'Catalog', icon: Package },
     ],
   },
   {
@@ -112,6 +113,7 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      <WelcomeGate />
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-user-token',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
@@ -21,9 +21,17 @@ Deno.serve(async (req) => {
     })
 
     // Who is calling, and are they an active admin?
-    const jwt = (req.headers.get('Authorization') ?? '').replace('Bearer ', '')
-    const { data: auth } = await admin.auth.getUser(jwt)
-    if (!auth?.user) return json({ error: 'Not signed in' }, 401)
+    const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+    const jwt = (req.headers.get('x-user-token') ?? '').trim() || (bearer.startsWith('eyJ') ? bearer : '')
+    if (!jwt) {
+      console.error('admin-users: no user token. Headers:', [...req.headers.keys()].join(', '), '| auth starts:', bearer.slice(0, 6))
+      return json({ error: 'Not signed in (no login token reached the server)' }, 401)
+    }
+    const { data: auth, error: authError } = await admin.auth.getUser(jwt)
+    if (!auth?.user) {
+      console.error('admin-users auth failed:', authError?.message)
+      return json({ error: `Not signed in (${authError?.message ?? 'unknown'})` }, 401)
+    }
     const meId = auth.user.id
     const { data: me } = await admin.from('profiles').select('role, active').eq('id', meId).single()
     if (me?.role !== 'admin' || !me.active) return json({ error: 'Only an administrator can do this.' }, 403)

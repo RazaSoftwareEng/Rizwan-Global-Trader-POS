@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { USE_MOCK, supabase } from '../lib/supabase'
 import { mockAuth } from '../lib/mockApi'
 import { getProfile } from '../lib/supabaseApi'
+import { armGate } from '../lib/gate'
 
 const AuthContext = createContext(null)
 
@@ -52,7 +53,11 @@ export function AuthProvider({ children }) {
   }, [])
 
   async function signIn(email, password) {
-    if (USE_MOCK) return mockAuth.signIn(email, password)
+    if (USE_MOCK) {
+      const res = mockAuth.signIn(email, password)
+      if (!res?.error) armGate()
+      return res
+    }
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
       return { error: /banned/i.test(error.message) ? { message: DEACTIVATED } : error }
@@ -60,6 +65,7 @@ export function AuthProvider({ children }) {
     lastReason = DEACTIVATED
     const resolved = await resolveUser(data.session)
     if (!resolved) return { error: { message: lastReason } }
+    armGate()
     setUser(resolved)
     return { error: null }
   }

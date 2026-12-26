@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Package, Plus, Search, Upload } from 'lucide-react'
 import { listCustomers, listProducts } from '../lib/api'
+import { useAuth } from '../auth/AuthProvider'
 import { money } from '../lib/format'
 import { EmptyState, ErrorBanner, Loading, PageHeader } from '../components/ui'
 import { ProductModal } from '../components/RecordModals'
@@ -9,6 +10,7 @@ import ProductImport from '../components/ProductImport'
 const byName = (a, b) => a.name.localeCompare(b.name)
 
 export default function Catalog() {
+  const { isAdmin } = useAuth()
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [q, setQ] = useState('')
@@ -42,12 +44,18 @@ export default function Catalog() {
     <>
       <PageHeader
         title="Catalog"
-        subtitle="Each customer has their own catalog. Shared products are available to every customer."
+        subtitle={
+          isAdmin
+            ? 'Each customer has their own catalog. Shared products are available to every customer.'
+            : 'Browse products and add new ones. Only an administrator can edit or delete.'
+        }
         actions={
           <>
-            <button className="btn btn-secondary" onClick={() => setImporting(true)} disabled={!rows}>
-              <Upload size={16} /> Import
-            </button>
+            {isAdmin && (
+              <button className="btn btn-secondary" onClick={() => setImporting(true)} disabled={!rows}>
+                <Upload size={16} /> Import
+              </button>
+            )}
             <button className="btn btn-primary" onClick={() => setEditing({})} disabled={!rows}>
               <Plus size={16} /> Add product
             </button>
@@ -81,12 +89,14 @@ export default function Catalog() {
           <EmptyState
             icon={Package}
             title="Your catalog is empty"
-            text="Add products one by one, or import many at once from a CSV file."
+            text={isAdmin ? 'Add products one by one, or import many at once from a CSV file.' : 'Add the first product.'}
             action={
               <div className="empty-actions">
-                <button className="btn btn-secondary btn-sm" onClick={() => setImporting(true)}>
-                  <Upload size={15} /> Import CSV
-                </button>
+                {isAdmin && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => setImporting(true)}>
+                    <Upload size={15} /> Import CSV
+                  </button>
+                )}
                 <button className="btn btn-primary btn-sm" onClick={() => setEditing({})}>
                   <Plus size={15} /> Add product
                 </button>
@@ -109,7 +119,7 @@ export default function Catalog() {
             </thead>
             <tbody>
               {filtered.map((p) => (
-                <tr key={p.id} className="row-link" onClick={() => setEditing(p)}>
+                <tr key={p.id} className={isAdmin ? 'row-link' : ''} onClick={isAdmin ? () => setEditing(p) : undefined}>
                   <td>
                     <div className="cell-with-icon">
                       <span className="cell-icon">

@@ -39,7 +39,7 @@ export default function App() {
         <Route path="customers" element={<Customers />} />
         <Route path="customers/:id" element={<CustomerActivity />} />
         <Route path="expenses" element={<Expenses />} />
-        <Route path="catalog" element={adminOnly(<Catalog />)} />
+        <Route path="catalog" element={<Catalog />} />
         <Route path="reports" element={adminOnly(<Reports />)} />
         <Route path="users" element={adminOnly(<Users />)} />
         <Route path="templates" element={adminOnly(<Templates />)} />

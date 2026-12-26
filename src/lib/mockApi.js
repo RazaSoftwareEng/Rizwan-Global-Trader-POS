@@ -410,9 +410,11 @@ export async function listProducts() {
   return clone(load().products).sort(byName)
 }
 
+// Cashiers may add products; only admins may edit them
 export async function saveProduct(form) {
   await delay()
-  requireAdmin()
+  if (form.id) requireAdmin()
+  else requireUser()
   const db = load()
   const problem = validateProduct(form, db.products)
   if (problem) throw new Error(problem)
