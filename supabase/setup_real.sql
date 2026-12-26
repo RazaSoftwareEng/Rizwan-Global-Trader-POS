@@ -831,6 +831,15 @@ $$;
 revoke execute on function public.create_invoice(uuid, uuid, jsonb, date, numeric, numeric, text, text, date, text, text, text) from public, anon;
 grant  execute on function public.create_invoice(uuid, uuid, jsonb, date, numeric, numeric, text, text, date, text, text, text) to authenticated;
 
+-- ---------- Table access for signed-in users ----------
+-- Newer Supabase projects don't auto-grant tables created in SQL to the API roles.
+-- RLS policies above still decide which rows each user can see and change.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant usage, select on sequences to authenticated;
+
 notify pgrst, 'reload schema';
 
 -- ---------- Your company (edit the details later in the app: Settings) ----------

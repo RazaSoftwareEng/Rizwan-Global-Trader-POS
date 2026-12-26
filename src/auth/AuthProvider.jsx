@@ -7,15 +7,28 @@ import { getProfile } from '../lib/supabaseApi'
 const AuthContext = createContext(null)
 
 const DEACTIVATED = 'This account is deactivated. Contact your administrator.'
+const NO_PROFILE = 'This account has no user profile yet. Ask your administrator to set it up.'
+const DB_ERROR = 'Could not load your profile. Check that the database setup has been run.'
+
+// Why the last resolveUser() rejected a session (shown on the login screen)
+let lastReason = DEACTIVATED
 
 // Real mode: combine the Supabase session with the user's profile (name, role, active)
 async function resolveUser(session) {
   if (!session) return null
-  const profile = await getProfile(session.user.id).catch(() => null)
+  let profile
+  try {
+    profile = await getProfile(session.user.id)
+  } catch {
+    lastReason = DB_ERROR
+  }
   if (!profile?.active) {
+    if (profile) lastReason = DEACTIVATED
+    else if (lastReason !== DB_ERROR) lastReason = NO_PROFILE
     await supabase.auth.signOut()
     return null
   }
+  lastReason = DEACTIVATED
   return { id: session.user.id, email: session.user.email, name: profile.name, role: profile.role }
 }
 
@@ -44,8 +57,9 @@ export function AuthProvider({ children }) {
     if (error) {
       return { error: /banned/i.test(error.message) ? { message: DEACTIVATED } : error }
     }
+    lastReason = DEACTIVATED
     const resolved = await resolveUser(data.session)
-    if (!resolved) return { error: { message: DEACTIVATED } }
+    if (!resolved) return { error: { message: lastReason } }
     setUser(resolved)
     return { error: null }
   }
