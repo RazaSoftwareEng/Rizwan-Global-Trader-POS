@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
+  FileText,
   LayoutDashboard,
+  ReceiptText,
   LayoutTemplate,
   LogOut,
   Menu,
@@ -19,6 +21,13 @@ import WelcomeGate from './WelcomeGate'
 
 const NAV = [
   { section: 'Overview', links: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
+  {
+    section: 'Sales',
+    links: [
+      { to: '/invoices', label: 'Invoices', icon: ReceiptText },
+      { to: '/quotations', label: 'Quotations', icon: FileText },
+    ],
+  },
   {
     section: 'Finance',
     links: [

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { BarChart3, CalendarDays, FileText, Plus, ReceiptText, Search, Sparkles, UserPlus, Users, Wallet } from 'lucide-react'
 import { getDashboardData, getDefaultCompany, listCustomers } from '../lib/api'
 import ReportDownload from '../components/ReportDownload'
-import { formatDate, initials, money, today } from '../lib/format'
+import { formatDate, initials, money } from '../lib/format'
 import { inRange, usePeriodParams } from '../lib/periods'
 import PeriodFilter from '../components/PeriodFilter'
 import { EmptyState, ErrorBanner, Loading, PageHeader, StatusBadge } from '../components/ui'
@@ -221,33 +221,48 @@ function Kpi({ icon: Icon, label, value, foot }) {
 function CashierDashboard() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const { period, range, setPeriod, setRange, valid, label } = usePeriodParams('today')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    getDashboardData().then(setData).catch((e) => setError(e.message))
+    Promise.all([getDashboardData(), listCustomers(), getDefaultCompany()])
+      .then(([d, customers, company]) => setData({ ...d, customers, company }))
+      .catch((e) => setError(e.message))
   }, [])
 
-  const stats = useMemo(() => {
+  // Only this cashier's own invoices / quotations
+  const mine = useMemo(() => {
     if (!data) return null
-    const day = today()
-    const month = day.slice(0, 7)
-    const mine = data.invoices.filter((i) => i.created_by === user.id)
-    const sum = (rows) => rows.reduce((s, r) => s + Number(r.total), 0)
-    const todayRows = mine.filter((i) => i.invoice_date === day)
-    const monthRows = mine.filter((i) => i.invoice_date.startsWith(month))
-    const myQuotes = data.quotations.filter((q) => q.created_by === user.id && q.status === 'open')
     return {
-      today: sum(todayRows),
-      todayCount: todayRows.length,
-      month: sum(monthRows),
-      monthCount: monthRows.length,
-      quoteCount: myQuotes.length,
-      quoteValue: sum(myQuotes),
-      customerCount: data.customerCount,
-      recent: mine.slice(0, 8),
+      invoices: data.invoices.filter((i) => i.created_by === user.id),
+      quotations: data.quotations.filter((q) => q.created_by === user.id),
+      customers: data.customers,
     }
   }, [data, user.id])
+
+  const stats = useMemo(() => {
+    if (!mine) return null
+    const sum = (rows) => rows.reduce((s, r) => s + Number(r.total), 0)
+    const rows = valid ? mine.invoices.filter((i) => inRange(i.invoice_date, range)) : []
+    const paid = rows.filter((i) => i.status === 'paid')
+    const unpaid = rows.filter((i) => i.status !== 'paid')
+    const quotes = valid ? mine.quotations.filter((q) => inRange(q.quotation_date, range)) : []
+    return {
+      rows: [...rows].sort(
+        (a, b) => b.invoice_date.localeCompare(a.invoice_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''),
+      ),
+      total: sum(rows),
+      paid: sum(paid),
+      paidCount: paid.length,
+      unpaid: sum(unpaid),
+      unpaidCount: unpaid.length,
+      quoteCount: quotes.length,
+      quoteValue: sum(quotes),
+    }
+  }, [mine, range, valid])
+
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
   return (
     <>
@@ -266,7 +281,12 @@ function CashierDashboard() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <PeriodFilter period={period} range={range} setPeriod={setPeriod} setRange={setRange}>
+        <span className="text-secondary period-caption">{label}</span>
+        <ReportDownload data={mine} company={data?.company} range={range} periodLabel={label} disabled={!valid} />
+      </PeriodFilter>
+
+      <ErrorBanner message={!valid ? 'Choose a start date that is on or before the end date.' : error} />
       {!stats && !error && <Loading />}
 
       {stats && (
@@ -274,27 +294,27 @@ function CashierDashboard() {
           <div className="kpi-grid">
             <Kpi
               icon={ReceiptText}
-              label="My sales today"
-              value={money(stats.today)}
-              foot={<span className="text-muted">{stats.todayCount} invoice{stats.todayCount === 1 ? '' : 's'} today</span>}
+              label="My sales"
+              value={money(stats.total)}
+              foot={<span className="text-muted">{plural(stats.rows.length, 'invoice')}</span>}
+            />
+            <Kpi
+              icon={Wallet}
+              label="Received"
+              value={money(stats.paid)}
+              foot={<span className="text-muted">{plural(stats.paidCount, 'paid invoice')}</span>}
             />
             <Kpi
               icon={CalendarDays}
-              label="My sales this month"
-              value={money(stats.month)}
-              foot={<span className="text-muted">{stats.monthCount} invoice{stats.monthCount === 1 ? '' : 's'}</span>}
+              label="To be received"
+              value={money(stats.unpaid)}
+              foot={<span className="text-muted">{plural(stats.unpaidCount, 'unpaid invoice')}</span>}
             />
             <Kpi
               icon={FileText}
-              label="My open quotations"
+              label="My quotations"
               value={stats.quoteCount}
-              foot={<span className="text-muted">{money(stats.quoteValue)} in pipeline</span>}
-            />
-            <Kpi
-              icon={Users}
-              label="Customers"
-              value={stats.customerCount}
-              foot={<span className="text-muted">Companies on file</span>}
+              foot={<span className="text-muted">{money(stats.quoteValue)} quoted</span>}
             />
           </div>
 
@@ -302,18 +322,18 @@ function CashierDashboard() {
             <div className="card card-flush">
               <div className="card-head">
                 <div>
-                  <h3>My recent invoices</h3>
-                  <p className="text-secondary">Invoices you created</p>
+                  <h3>My invoices</h3>
+                  <p className="text-secondary">{label}</p>
                 </div>
                 <Link to="/invoices" className="btn btn-ghost btn-sm">
                   View all
                 </Link>
               </div>
-              {stats.recent.length === 0 ? (
+              {stats.rows.length === 0 ? (
                 <EmptyState
                   icon={ReceiptText}
-                  title="No invoices yet"
-                  text="Invoices you create will appear here."
+                  title={period === 'today' ? 'No invoices today yet' : 'No invoices in this period'}
+                  text="Pick another period above, or create a new invoice."
                   action={
                     <Link to="/invoices/new" className="btn btn-primary btn-sm">
                       <Plus size={15} /> Create invoice
@@ -332,18 +352,27 @@ function CashierDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {stats.recent.map((inv) => (
+                    {stats.rows.map((inv) => (
                       <tr key={inv.id} className="row-link" onClick={() => navigate(`/invoices/${inv.id}`)}>
                         <td className="strong">{inv.invoice_no}</td>
                         <td>{inv.customers?.name}</td>
                         <td className="text-secondary">{formatDate(inv.invoice_date)}</td>
                         <td>
                           <StatusBadge status={inv.status} />
+                          {inv.status !== 'paid' && inv.due_date && <span className="due-note">Due {formatDate(inv.due_date)}</span>}
                         </td>
                         <td className="num strong">{money(inv.total)}</td>
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={4} className="text-secondary">
+                        {plural(stats.rows.length, 'invoice')}
+                      </td>
+                      <td className="num strong">{money(stats.total)}</td>
+                    </tr>
+                  </tfoot>
                 </table>
               )}
             </div>
@@ -358,6 +387,7 @@ function CashierDashboard() {
               <div className="quick-actions">
                 <QuickAction to="/invoices/new" icon={ReceiptText} title="New invoice" text="Bill a customer" />
                 <QuickAction to="/quotations/new" icon={FileText} title="New quotation" text="Send a price offer" />
+                <QuickAction to="/invoices" icon={CalendarDays} title="All invoices" text="Browse by date" />
                 <QuickAction to="/customers" icon={UserPlus} title="Add customer" text="Register a new company" />
               </div>
             </div>

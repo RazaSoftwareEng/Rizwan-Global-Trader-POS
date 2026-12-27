@@ -280,8 +280,8 @@
 .doc-premium .d-totals .d-grand { border-top: 0; margin-top: 10px; padding: 12px 14px; border-radius: 6px; background: #111827; color: #fff; }
 .doc-premium .d-dark-foot { padding: 14px 52px; background: #111827; color: rgba(255, 255, 255, 0.75); text-align: center; font-size: 12px; }
 
-/* ----- small screens ----- */
-@media (max-width: 640px) {
+/* ----- small screens (never applies when printing) ----- */
+@media screen and (max-width: 640px) {
   .doc:not(.doc-fixed) { padding: 24px 20px; }
   .doc-modern:not(.doc-fixed) { padding: 0; }
   .doc-modern:not(.doc-fixed) .d-band, .doc-modern:not(.doc-fixed) .d-body { padding-left: 20px; padding-right: 20px; }
@@ -303,11 +303,30 @@
   .doc-elegant:not(.doc-fixed) .d-strip > div { border-bottom: 1px solid var(--rule-strong); }
 }
 
-/* ----- print ----- */
+/* ----- A4 sheet (document detail page): same size on screen and on paper ----- */
+/* Templates are designed at 794px = 210mm, so the sheet prints 1:1 */
+.doc-sheet { width: 100%; max-width: 794px; min-height: 1123px; }
+.doc-sheet:not(.doc-executive) { display: flex; flex-direction: column; }
+/* Footer sits at the bottom of the page; keep a gap above it when the page is full */
+.doc-sheet > :is(.d-foot, .d-dark-foot) { margin-top: auto; }
+.doc-sheet > :has(+ :is(.d-foot, .d-dark-foot)) { margin-bottom: 36px; }
+.doc-sheet.doc-modern > .d-body { flex: 1; display: flex; flex-direction: column; }
+.doc-sheet.doc-modern > .d-body > .d-foot { margin-top: auto; }
+.doc-sheet.doc-modern > .d-body > :has(+ .d-foot) { margin-bottom: 36px; }
+@media screen and (max-width: 640px) {
+  .doc-sheet { min-height: 0; }
+}
+
+/* ----- print: one clean A4 page, no browser header/footer ----- */
+@page invoice-a4 { size: A4 portrait; margin: 0; }
 @media print {
-  .doc { border: 0; border-radius: 0; box-shadow: none; max-width: none; }
-  .doc-classic, .doc-minimal { padding: 0; }
-  .doc-corporate { padding: 0 0 0 20px; }
-  .doc-elegant { padding: 0; }
-  .doc-bold, .doc-compact { padding: 0; }
+  .doc {
+    page: invoice-a4;
+    width: 210mm; max-width: none; margin: 0;
+    border: 0; border-radius: 0; box-shadow: none;
+  }
+  /* just under 297mm so rounding never spills onto a blank 2nd page */
+  .doc-sheet { min-height: 296mm; }
+  .doc .d-items tr, .doc .d-bottom, .doc .d-totals, .doc .d-words { break-inside: avoid; }
+  .doc .d-items thead { display: table-header-group; }
 }

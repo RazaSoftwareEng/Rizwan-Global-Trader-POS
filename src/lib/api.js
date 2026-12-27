@@ -18,6 +18,7 @@ export const {
   getDocument,
   createDocument,
   setInvoiceStatus,
+  getLastPrices,
   convertQuotation,
   getDashboardData,
   listUsers,

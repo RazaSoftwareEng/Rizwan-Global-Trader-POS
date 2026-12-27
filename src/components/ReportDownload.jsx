@@ -70,12 +70,13 @@ function downloadCsv(report, { company, range, periodLabel }) {
     ...report.byCustomer.map((c) => [c.name, c.invoices, c.quotations, c.paid, c.unpaid, c.total]),
     [],
     ['INVOICES'],
-    ['Invoice #', 'Date', 'Customer', 'Status', 'Subtotal (Rs)', 'Discount (Rs)', 'GST (Rs)', 'Total (Rs)'],
+    ['Invoice #', 'Date', 'Customer', 'Status', 'Due date / Paid by', 'Subtotal (Rs)', 'Discount (Rs)', 'GST (Rs)', 'Total (Rs)'],
     ...report.invoices.map((i) => [
       i.invoice_no,
       i.invoice_date,
       i.customers?.name,
       i.status === 'paid' ? 'Paid' : 'Unpaid',
+      i.status === 'paid' ? i.payment_method ?? '' : i.due_date ?? '',
       Number(i.subtotal ?? 0),
       Number(i.discount ?? 0),
       Number(i.tax_amount ?? 0),
@@ -177,6 +178,7 @@ function PrintableReport({ report, company, periodLabel }) {
             <th>Date</th>
             <th>Customer</th>
             <th>Status</th>
+            <th>Due / Paid by</th>
             <th className="num">Subtotal</th>
             <th className="num">Discount</th>
             <th className="num">GST</th>
@@ -186,7 +188,7 @@ function PrintableReport({ report, company, periodLabel }) {
         <tbody>
           {report.invoices.length === 0 && (
             <tr>
-              <td colSpan={8}>No invoices in this period.</td>
+              <td colSpan={9}>No invoices in this period.</td>
             </tr>
           )}
           {report.invoices.map((i) => (
@@ -195,6 +197,7 @@ function PrintableReport({ report, company, periodLabel }) {
               <td>{formatDate(i.invoice_date)}</td>
               <td>{i.customers?.name}</td>
               <td>{i.status === 'paid' ? 'Paid' : 'Unpaid'}</td>
+              <td>{i.status === 'paid' ? i.payment_method ?? '—' : i.due_date ? formatDate(i.due_date) : '—'}</td>
               <td className="num">{money(i.subtotal)}</td>
               <td className="num">{money(i.discount)}</td>
               <td className="num">{money(i.tax_amount)}</td>
@@ -207,7 +210,7 @@ function PrintableReport({ report, company, periodLabel }) {
         {report.invoices.length > 0 && (
           <tfoot>
             <tr>
-              <td colSpan={7}>Total</td>
+              <td colSpan={8}>Total</td>
               <td className="num">
                 <b>{money(t.total)}</b>
               </td>

@@ -1190,3 +1190,73 @@ h3 { font-size: 14px; }
   .gate-door, .gate-card { transition: opacity 0.15s ease; }
   .gate-opening .gate-door-left, .gate-opening .gate-door-right { transform: none; opacity: 0; }
 }
+
+/* ============ Last-rate hints & invoice payment ============ */
+.rate-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 550; }
+.rate-note s { font-weight: 400; margin-left: 4px; }
+.rate-last { color: var(--accent-strong); }
+.rate-manual { color: var(--warning); }
+.product-tile .rate-note { margin-top: 2px; }
+
+.pay-received { margin-top: 6px; }
+.pay-received .pay-amount {
+  margin-left: auto; font-size: 17px; font-weight: 700; color: var(--text);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.pay-received.checked .pay-amount { color: var(--good); }
+
+.sum-pay {
+  display: flex; align-items: center; gap: 7px; margin-top: 12px; padding: 9px 12px;
+  border-radius: 9px; font-size: 13px; font-weight: 600;
+}
+.sum-pay-paid { background: var(--good-bg); color: var(--good); }
+.sum-pay-due { background: var(--warning-bg); color: var(--warning); }
+
+@media (max-width: 560px) {
+  .pay-fields { grid-template-columns: 1fr; }
+  .pay-received { flex-wrap: wrap; }
+  .pay-received .pay-amount { width: 100%; text-align: right; }
+}
+
+/* ============ Print: document pages (keep last so nothing overrides it) ============ */
+/* Reports print through their own layout (body.printing-report), so leave them alone */
+@media print {
+  body:not(.printing-report) { background: #fff !important; }
+  body:not(.printing-report) .shell { display: block; min-height: 0; }
+  body:not(.printing-report) .main { margin: 0 !important; display: block; }
+  body:not(.printing-report) .content { padding: 0 !important; margin: 0 !important; max-width: none !important; width: auto; }
+  body:not(.printing-report) :is(.sidebar, .topbar, .scrim, .no-print, .gate) { display: none !important; }
+}
+
+/* ============ Period select, date groups, due notes ============ */
+.period-select {
+  position: relative; display: inline-flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text-secondary); cursor: pointer;
+}
+.period-select:hover { border-color: var(--hover-border); }
+.period-select:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px var(--primary-ring); }
+.period-select select {
+  appearance: none; border: 0; outline: 0; background: transparent; cursor: pointer;
+  padding-right: 4px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text);
+}
+.period-select svg:last-child { color: var(--text-muted); pointer-events: none; }
+.period-caption { font-size: 13px; }
+.filter-bar .report-dl { margin-left: auto; }
+
+.day-row td {
+  padding-top: 10px !important; padding-bottom: 10px !important;
+  background: var(--surface-2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+}
+.day-group:first-of-type .day-row td { border-top: 0; }
+.day-date { font-weight: 700; color: var(--text); margin-right: 8px; }
+.day-name { color: var(--accent-strong); font-weight: 600; font-size: 12.5px; margin-right: 10px; }
+.day-count { color: var(--text-muted); font-size: 12.5px; }
+.day-total { font-weight: 700; color: var(--text); }
+
+.due-note { display: block; margin-top: 3px; font-size: 11.5px; color: var(--warning); font-weight: 550; }
+
+@media (max-width: 640px) {
+  .filter-bar .report-dl { margin-left: 0; }
+  .period-caption { width: 100%; order: 3; }
+}

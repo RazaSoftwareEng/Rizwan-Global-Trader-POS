@@ -87,7 +87,7 @@ export default function DocumentDetail({ type }) {
               <ExternalLink size={16} /> View invoice
             </Link>
           )}
-          <button className="btn btn-primary" onClick={() => window.print()}>
+          <button className="btn btn-primary" onClick={() => printDocument(doc)}>
             <Printer size={16} /> Print / PDF
           </button>
         </div>
@@ -97,7 +97,19 @@ export default function DocumentDetail({ type }) {
         <ErrorBanner message={error} />
       </div>
 
-      <DocumentPaper type={type} doc={doc} template={doc.customers?.doc_template || co.doc_template} accent={co.doc_accent} />
+      <DocumentPaper sheet type={type} doc={doc} template={doc.customers?.doc_template || co.doc_template} accent={co.doc_accent} />
     </>
   )
+}
+
+// Print on a clean A4 page; the PDF file name becomes e.g. "RGT-INV-2612-0006 - Company02"
+function printDocument(doc) {
+  const prevTitle = document.title
+  document.title = [doc.no, doc.customers?.name].filter(Boolean).join(' - ')
+  const done = () => {
+    document.title = prevTitle
+    window.removeEventListener('afterprint', done)
+  }
+  window.addEventListener('afterprint', done)
+  window.print()
 }

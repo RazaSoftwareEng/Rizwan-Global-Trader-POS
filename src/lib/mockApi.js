@@ -8,6 +8,7 @@ import { expenseRow } from './expenseFields'
 import { TEMPLATES } from './templates'
 import { authStorage, safe } from './supabase'
 import { DOC_PREFIX } from './format'
+import { pickLatestPrices } from './lastPrices'
 
 const DB_KEY = 'rgt-mock-db-v7'
 const SESSION_KEY = 'rgt-mock-session'
@@ -537,6 +538,18 @@ export async function createDocument(type, { companyId, customerId, items, date,
   db[t.items].push(...lines.map((l) => ({ ...l, [t.fk]: id })))
   save()
   return id
+}
+
+// Last rate each product was invoiced at for this customer
+export async function getLastPrices(customerId) {
+  await delay()
+  requireUser()
+  const db = load()
+  const invoices = db.invoices
+    .filter((i) => i.customer_id === customerId)
+    .sort((a, b) => b.invoice_date.localeCompare(a.invoice_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  const ids = new Set(invoices.map((i) => i.id))
+  return pickLatestPrices(invoices, db.invoice_items.filter((i) => ids.has(i.invoice_id)))
 }
 
 export async function setInvoiceStatus(id, status) {

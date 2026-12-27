@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { customerRow } from './customerFields'
 import { productRow } from './productFields'
 import { expenseRow } from './expenseFields'
+import { pickLatestPrices } from './lastPrices'
 
 function unwrap({ data, error }) {
   if (error) {
@@ -110,7 +111,11 @@ export async function listDocuments(type) {
   const rows = unwrap(
     await supabase
       .from(t.table)
-      .select(`id, ${t.no}, ${t.date}, total, status, created_by, customer_id, customers(name), creator:profiles(name)`)
+      .select(
+        `id, ${t.no}, ${t.date}, subtotal, discount, tax_amount, total, status, created_by, created_at, customer_id, ${
+          type === 'invoice' ? 'due_date, payment_method, ' : ''
+        }customers(name), creator:profiles(name)`,
+      )
       .order('created_at', { ascending: false }),
   )
   return rows.map((r) => ({ ...r, no: r[t.no], date: r[t.date], created_by_name: r.creator?.name ?? null }))
@@ -157,6 +162,27 @@ export async function createDocument(type, { companyId, customerId, items, date,
   )
 }
 
+// Last rate each product was invoiced at for this customer: { [product_id]: { price, date, invoiceNo } }
+export async function getLastPrices(customerId) {
+  const invoices = unwrap(
+    await supabase
+      .from('invoices')
+      .select('id, invoice_no, invoice_date, created_at')
+      .eq('customer_id', customerId)
+      .order('invoice_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(200),
+  )
+  if (!invoices.length) return {}
+  const items = unwrap(
+    await supabase
+      .from('invoice_items')
+      .select('invoice_id, product_id, unit_price')
+      .in('invoice_id', invoices.map((i) => i.id)),
+  )
+  return pickLatestPrices(invoices, items)
+}
+
 export async function setInvoiceStatus(id, status) {
   return unwrap(await supabase.from('invoices').update({ status }).eq('id', id))
 }
@@ -171,7 +197,7 @@ export async function convertQuotation(id) {
 
 export async function getDashboardData() {
   const [invoices, items, quotations, customers, products] = await Promise.all([
-    supabase.from('invoices').select('id, invoice_no, invoice_date, subtotal, discount, tax_amount, total, status, customer_id, created_by, created_at, customers(name), creator:profiles(name)').order('created_at', { ascending: false }),
+    supabase.from('invoices').select('id, invoice_no, invoice_date, due_date, payment_method, subtotal, discount, tax_amount, total, status, customer_id, created_by, created_at, customers(name), creator:profiles(name)').order('created_at', { ascending: false }),
     supabase.from('invoice_items').select('product_name, qty, line_total'),
     supabase.from('quotations').select('id, total, status, created_by, customer_id, quotation_date'),
     supabase.from('customers').select('id', { count: 'exact', head: true }),

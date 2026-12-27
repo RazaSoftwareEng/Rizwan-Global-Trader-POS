@@ -603,11 +603,11 @@ const LAYOUTS = {
 }
 
 // fixed = render at A4 width (for scaled thumbnails)
-export default function DocumentPaper({ type, doc, template, accent, fixed = false }) {
+export default function DocumentPaper({ type, doc, template, accent, fixed = false, sheet = false }) {
   const id = TEMPLATES.some((t) => t.id === template) ? template : DEFAULT_TEMPLATE
   const Layout = LAYOUTS[id]
   return (
-    <article className={`doc doc-${id} ${fixed ? 'doc-fixed' : ''}`} style={{ '--accent': accent || DEFAULT_ACCENT }}>
+    <article className={`doc doc-${id} ${fixed ? 'doc-fixed' : ''} ${sheet ? 'doc-sheet' : ''}`} style={{ '--accent': accent || DEFAULT_ACCENT }}>
       <Layout
         type={type}
         doc={doc}

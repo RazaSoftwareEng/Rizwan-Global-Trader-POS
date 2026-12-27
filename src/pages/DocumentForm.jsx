@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Building2, Check, Minus, Plus, Search, Trash2, UserRound } from 'lucide-react'
-import { DOC_TYPES, createDocument, getDefaultCompany, listCustomers, listProducts } from '../lib/api'
-import { GST_PERCENT, addDays, computeTotals, initials, money, today } from '../lib/format'
+import { ArrowLeft, Building2, CalendarClock, Check, History, Minus, Plus, Search, Trash2, UserRound } from 'lucide-react'
+import { DOC_TYPES, createDocument, getDefaultCompany, getLastPrices, listCustomers, listProducts } from '../lib/api'
+import { GST_PERCENT, addDays, computeTotals, formatDate, initials, money, today } from '../lib/format'
 import { EmptyState, ErrorBanner, Field, Loading } from '../components/ui'
 import { CustomerModal, ProductModal } from '../components/RecordModals'
-import { useAuth } from '../auth/AuthProvider'
 import { productsFor } from '../lib/productFields'
+import { PAYMENT_METHODS } from '../lib/expenseFields'
 
 const STEPS = ['Customer', 'Products', 'Details']
+
+// ISO date + n days (n counted from the invoice date, not today)
+const plusDays = (iso, n) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  const dt = new Date(y, m - 1, d + n)
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+}
 
 export default function DocumentForm({ type }) {
   const t = DOC_TYPES[type]
   const navigate = useNavigate()
-  const { isAdmin } = useAuth()
 
   const [company, setCompany] = useState(null)
   const [customers, setCustomers] = useState([])
@@ -30,6 +36,38 @@ export default function DocumentForm({ type }) {
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
   const [modal, setModal] = useState(null) // 'customer' | 'product'
+  // Last rate per product for the selected customer: { [product_id]: { price, date, invoiceNo } }
+  const [lastPrices, setLastPrices] = useState({})
+  // Invoice payment: received now, or the date the customer will pay
+  const [received, setReceived] = useState(false)
+  const [payMethod, setPayMethod] = useState('Cash')
+  const [payRef, setPayRef] = useState('')
+  const [dueDate, setDueDate] = useState('')
+
+  // When the customer changes, load their last rates and re-price lines the user hasn't typed over
+  useEffect(() => {
+    if (!customer) return
+    let live = true
+    setLastPrices({})
+    getLastPrices(customer.id)
+      .then((map) => {
+        if (!live) return
+        setLastPrices(map)
+        setItems((prev) =>
+          prev.map((i) => {
+            if (i.edited) return i
+            const last = map[i.product_id]
+            const base = products.find((p) => p.id === i.product_id)?.price ?? i.unit_price
+            return { ...i, unit_price: String(last ? last.price : base) }
+          }),
+        )
+      })
+      .catch(() => live && setLastPrices({}))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customer?.id])
 
   useEffect(() => {
     Promise.all([getDefaultCompany(), listCustomers(), listProducts()])
@@ -65,12 +103,15 @@ export default function DocumentForm({ type }) {
       if (prev.some((i) => i.product_id === p.id)) {
         return prev.map((i) => (i.product_id === p.id ? { ...i, qty: String((Number(i.qty) || 0) + 1) } : i))
       }
-      return [...prev, { product_id: p.id, name: p.name, unit: p.unit, qty: '1', unit_price: String(p.price) }]
+      const last = lastPrices[p.id]
+      return [...prev, { product_id: p.id, name: p.name, unit: p.unit, qty: '1', unit_price: String(last ? last.price : p.price) }]
     })
   }
 
   const updateItem = (id, field, value) =>
-    setItems((prev) => prev.map((i) => (i.product_id === id ? { ...i, [field]: value } : i)))
+    setItems((prev) =>
+      prev.map((i) => (i.product_id === id ? { ...i, [field]: value, ...(field === 'unit_price' ? { edited: true } : {}) } : i)),
+    )
   const stepQty = (id, delta) =>
     setItems((prev) =>
       prev.map((i) => (i.product_id === id ? { ...i, qty: String(Math.max(1, (Number(i.qty) || 0) + delta)) } : i)),
@@ -79,7 +120,11 @@ export default function DocumentForm({ type }) {
 
   const itemsValid = items.length > 0 && items.every((i) => Number(i.qty) > 0 && Number(i.unit_price) >= 0)
   const discountValid = totals.discount >= 0 && totals.discount <= totals.subtotal
-  const canCreate = customer && itemsValid && discountValid && date
+  const isInvoice = type === 'invoice'
+  const dueValid = Boolean(dueDate) && dueDate >= date
+  const refValid = payMethod === 'Cash' || payRef.trim() !== ''
+  const paymentValid = !isInvoice || (received ? refValid : dueValid)
+  const canCreate = customer && itemsValid && discountValid && date && paymentValid
 
   const canOpen = (i) => i === 0 || (i === 1 && customer) || (i === 2 && customer && itemsValid)
 
@@ -96,6 +141,11 @@ export default function DocumentForm({ type }) {
         discount,
         taxPercent: GST_PERCENT,
         notes,
+        payment: isInvoice
+          ? received
+            ? { status: 'paid', method: payMethod, reference: payRef.trim() }
+            : { status: 'unpaid', dueDate }
+          : undefined,
       })
       navigate(`${t.path}/${id}`, { replace: true })
     } catch (e) {
@@ -153,14 +203,12 @@ export default function DocumentForm({ type }) {
                   <h3>Add products</h3>
                   <p className="text-secondary">Click a product to add it. Click again to increase quantity.</p>
                 </div>
-                {isAdmin && (
-                  <button className="btn btn-ghost btn-sm" onClick={() => setModal('product')}>
-                    <Plus size={15} /> New product
-                  </button>
-                )}
+                <button className="btn btn-ghost btn-sm" onClick={() => setModal('product')}>
+                  <Plus size={15} /> New product
+                </button>
               </div>
 
-              <ProductPicker products={productsFor(products, customer.id)} items={items} onAdd={addProduct} />
+              <ProductPicker products={productsFor(products, customer.id)} items={items} onAdd={addProduct} lastPrices={lastPrices} />
 
               {items.length > 0 && (
                 <div className="lines">
@@ -175,7 +223,7 @@ export default function DocumentForm({ type }) {
                     <div key={i.product_id} className="line">
                       <div className="line-name">
                         <span className="strong">{i.name}</span>
-                        <span className="text-muted">per {i.unit}</span>
+                        <RateNote item={i} last={lastPrices[i.product_id]} />
                       </div>
                       <div className="qty">
                         <button type="button" onClick={() => stepQty(i.product_id, -1)} aria-label="Decrease">
@@ -226,7 +274,7 @@ export default function DocumentForm({ type }) {
               <div className="card-head card-head-tight">
                 <div>
                   <h3>Details</h3>
-                  <p className="text-secondary">Dates, discount, tax and notes.</p>
+                  <p className="text-secondary">{isInvoice ? 'Dates, discount, tax, notes and payment.' : 'Dates, discount, tax and notes.'}</p>
                 </div>
               </div>
               <div className="form-grid">
@@ -274,6 +322,85 @@ export default function DocumentForm({ type }) {
                   </Field>
                 </div>
               </div>
+
+              {isInvoice && (
+                <div className="pay">
+                  <span className="field-label">Payment</span>
+                  <label className={`cash-confirm pay-received ${received ? 'checked' : ''}`}>
+                    <input type="checkbox" checked={received} onChange={(e) => setReceived(e.target.checked)} />
+                    <span className="cash-box" aria-hidden="true">
+                      <Check size={14} strokeWidth={3} />
+                    </span>
+                    <span className="cell-stack">
+                      <span className="strong">I have received payment</span>
+                      <span className="text-muted">
+                        {received ? 'Invoice will be marked Paid.' : 'Leave unticked if the customer will pay later.'}
+                      </span>
+                    </span>
+                    <span className="pay-amount">{money(totals.total)}</span>
+                  </label>
+
+                  {received ? (
+                    <div className="pay-fields pay-fields-now">
+                      <div className="pay-methods" role="radiogroup" aria-label="Payment method">
+                        {PAYMENT_METHODS.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            role="radio"
+                            aria-checked={payMethod === m}
+                            className={`chip ${payMethod === m ? 'selected' : ''}`}
+                            onClick={() => setPayMethod(m)}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                      {payMethod !== 'Cash' && (
+                        <Field label="Transaction / reference no." hint={refValid ? null : 'Required for non-cash payments'}>
+                          <input
+                            className={`input ${refValid ? '' : 'invalid'}`}
+                            placeholder="e.g. TID 123456 or cheque no."
+                            value={payRef}
+                            onChange={(e) => setPayRef(e.target.value)}
+                          />
+                        </Field>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="pay-fields">
+                      <Field
+                        label="Payment expected on"
+                        hint={!dueDate ? 'Pick the date the customer will pay' : dueValid ? null : 'Cannot be before the invoice date'}
+                      >
+                        <input
+                          type="date"
+                          className={`input ${dueDate && !dueValid ? 'invalid' : ''}`}
+                          value={dueDate}
+                          min={date}
+                          onChange={(e) => setDueDate(e.target.value)}
+                        />
+                      </Field>
+                      <div className="pay-quick">
+                        {[7, 15, 30, 45].map((d) => {
+                          const v = plusDays(date, d)
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              className={`chip ${dueDate === v ? 'selected' : ''}`}
+                              onClick={() => setDueDate(v)}
+                            >
+                              {d} days
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="card-actions">
                 <button className="btn btn-secondary" onClick={() => setStep(1)} disabled={saving}>
                   Back
@@ -348,6 +475,19 @@ export default function DocumentForm({ type }) {
                 <span>Total</span>
                 <span>{money(totals.total)}</span>
               </div>
+              {isInvoice && step === 2 && (
+                <div className={`sum-pay ${received ? 'sum-pay-paid' : 'sum-pay-due'}`}>
+                  {received ? (
+                    <>
+                      <Check size={15} strokeWidth={2.5} /> Paid now · {payMethod}
+                    </>
+                  ) : (
+                    <>
+                      <CalendarClock size={15} /> {dueDate ? `Due ${formatDate(dueDate)}` : 'Payment date not set'}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </aside>
@@ -430,7 +570,20 @@ function CustomerStep({ customers, selected, onSelect, onNew }) {
   )
 }
 
-function ProductPicker({ products, items, onAdd }) {
+// Under each line: where the rate came from
+function RateNote({ item, last }) {
+  if (item.edited) return <span className="rate-note rate-manual">Custom rate · per {item.unit}</span>
+  if (last && Number(item.unit_price) === last.price) {
+    return (
+      <span className="rate-note rate-last" title={`From ${last.invoiceNo}`}>
+        <History size={12} /> Last rate · {formatDate(last.date)}
+      </span>
+    )
+  }
+  return <span className="text-muted">Catalog rate · per {item.unit}</span>
+}
+
+function ProductPicker({ products, items, onAdd, lastPrices = {} }) {
   const [q, setQ] = useState('')
   const needle = q.toLowerCase()
   const filtered = products.filter((p) => [p.name, p.sku].some((v) => v?.toLowerCase().includes(needle)))
@@ -448,6 +601,7 @@ function ProductPicker({ products, items, onAdd }) {
         <div className="product-grid">
           {filtered.map((p) => {
             const qty = qtyOf(p.id)
+            const last = lastPrices[p.id]
             return (
               <button key={p.id} className={`product-tile ${qty ? 'selected' : ''}`} onClick={() => onAdd(p)}>
                 <span className="strong">{p.name}</span>
@@ -455,8 +609,14 @@ function ProductPicker({ products, items, onAdd }) {
                   {p.sku || '—'} · Stock {Number(p.stock ?? 0)}
                 </span>
                 <span className="product-price">
-                  {money(p.price)} <span className="text-muted">/ {p.unit}</span>
+                  {money(last ? last.price : p.price)} <span className="text-muted">/ {p.unit}</span>
                 </span>
+                {last && (
+                  <span className="rate-note rate-last">
+                    <History size={12} /> Last rate · {formatDate(last.date)}
+                    {last.price !== Number(p.price) && <s className="text-muted">{money(p.price)}</s>}
+                  </span>
+                )}
                 {qty && <span className="product-qty">{qty}</span>}
               </button>
             )
